@@ -1,4 +1,4 @@
--- Run in a separate Supabase project for the prototype. No student accounts.
+-- Prototype 02: avatars. Safe to rerun in the dedicated Snakes & Ladders project. No student accounts.
 create table if not exists public.sl_rooms (
  code text primary key, tokens uuid[] not null, state jsonb not null,
  updated_at timestamptz not null default now()
@@ -7,14 +7,21 @@ alter table public.sl_rooms enable row level security;
 revoke all on public.sl_rooms from public, anon, authenticated;
 create or replace function public.sl_room(p_action text, p_code text default '', p_token uuid default null, p_name text default 'Player', p_version integer default -1)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare r public.sl_rooms%rowtype; s jsonb; seat integer; code_new text; n integer; t integer; f integer; d integer; l integer; dest integer; v integer; nm text; phase text;
+declare r public.sl_rooms%rowtype; s jsonb; seat integer; code_new text; n integer; t integer; f integer; d integer; l integer; dest integer; v integer; nm text; phase text; av integer; requested integer;
 begin
  if p_token is null then raise exception 'Missing player token'; end if;
- nm:=left(coalesce(nullif(btrim(p_name),''),'Player'),24);
+ if p_name ~ '^@[0-9]{1,2}[|]' then
+  requested:=substring(p_name from '^@([0-9]{1,2})[|]')::integer;
+  if requested not between 0 and 23 then raise exception 'Choose a valid avatar'; end if;
+  nm:=left(coalesce(nullif(btrim(regexp_replace(p_name,'^@[0-9]{1,2}[|]','')),''),'Player'),24);
+ else
+  nm:=left(coalesce(nullif(btrim(p_name),''),'Player'),24);
+ end if;
  if p_action='create' then
+  av:=coalesce(requested,0);
   loop
    code_new:=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8));
-   s:=jsonb_build_object('phase','lobby','turn',0,'version',0,'players',jsonb_build_array(jsonb_build_object('name',nm,'pos',0)),'event',null);
+   s:=jsonb_build_object('phase','lobby','turn',0,'version',0,'players',jsonb_build_array(jsonb_build_object('name',nm,'pos',0,'avatar',av)),'event',null);
    insert into public.sl_rooms(code,tokens,state) values(code_new,array[p_token],s) on conflict do nothing;
    if found then exit; end if;
   end loop;
@@ -27,8 +34,18 @@ begin
  if p_action='join' then
   if seat is not null then return jsonb_build_object('code',r.code,'seat',seat,'state',s); end if;
   if phase<>'lobby' or n>=4 then raise exception 'Room is full or game already started'; end if;
+  if requested is null then
+   select candidate into av from generate_series(0,23) as a(candidate)
+    where not exists (select 1 from jsonb_array_elements(s->'players') with ordinality as pl(value,ord) where coalesce((pl.value->>'avatar')::integer,(pl.ord-1)::integer)=candidate)
+    order by candidate limit 1;
+  else
+   av:=requested;
+   if exists (select 1 from jsonb_array_elements(s->'players') with ordinality as pl(value,ord) where coalesce((pl.value->>'avatar')::integer,(pl.ord-1)::integer)=av) then
+    raise exception 'This avatar is already taken. Please choose another one.';
+   end if;
+  end if;
   seat:=n; r.tokens:=array_append(r.tokens,p_token);
-  s:=jsonb_set(s,'{players}',(s->'players')||jsonb_build_array(jsonb_build_object('name',nm,'pos',0)));
+  s:=jsonb_set(s,'{players}',(s->'players')||jsonb_build_array(jsonb_build_object('name',nm,'pos',0,'avatar',av)));
  elsif seat is null then raise exception 'Not a member of this room';
  elsif p_action='state' then return jsonb_build_object('code',r.code,'seat',seat,'state',s);
  else
