@@ -104,12 +104,20 @@ label{font-weight:800}
 @media(max-width:920px){main{padding:10px}.layout{grid-template-columns:1fr}.side{position:static}.board-panel,.panel{padding:12px}}
 @media(max-width:480px){main{padding:8px}.avatar-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.cell{padding:4px 4px 2px;font-size:11px}.cell small{font-size:7px}.park-piece span:last-child{max-width:58px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Natural-history snakes: tapered silhouette, anchored head and tail. */
+.snake-natural .serpent-outline{stroke:#24332b;stroke-width:.7;stroke-linejoin:round}
+.snake-natural .serpent-shadow{fill:#342b20;opacity:.19;transform:translate(2px,3px)}
+.snake-natural .serpent-markings{opacity:.79}
+.snake-natural .serpent-spine{fill:none;stroke:#e2d4a9;stroke-width:1.2;opacity:.32;stroke-linecap:round}
+.snake-natural .serpent-head{stroke:#26372e;stroke-width:.7}
+.snake-natural.active .serpent-outline{stroke:#24352b;stroke-width:1}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <div class="eyebrow">Classroom games · Prototype 06.2</div>
+    <div class="eyebrow">Classroom games · Prototype 06.3</div>
     <h1>🐍 Snakes &amp; Ladders</h1>
     <div class="muted">Roll the dice. Speak English. Reach square 36.</div>
   </header>
@@ -314,24 +322,67 @@ function drawBoard(){
     </g>`;
   });
   snakeIds.forEach((a,idx)=>{
-    const b=snakes[a], [x,y]=position(a), [u,v]=position(b), curve=a===34?42:a===27?34:30;
-    const c1x=x+curve, c1y=y+22, c2x=u-curve, c2y=v-18;
-    const d=`M ${x} ${y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${u} ${v}`;
-    const grad=snakePalette[idx%snakePalette.length];
-    s += `<g class="snake-group" id="snake-${a}" data-jump="${a}">
-      <path class="snake-body jump-shadow" d="${d}" stroke="#263832" stroke-width="20"/>
-      <path class="snake-main" d="${d}" stroke="url(#${grad})" stroke-width="16"/>
-      <path class="snake-highlight" d="${d}" stroke="#d8e6d5" stroke-width="5" stroke-dasharray="1 14"/>
-      <g class="snake-head" transform="translate(${x} ${y}) rotate(-18)">
-        <path d="M -14 2 C -10 -12, 10 -12, 15 0 C 10 12, -10 12, -14 2 Z" fill="url(#${grad})" stroke="#32473f" stroke-width="1.2"/>
-        <path d="M -5 -1 L 5 -1" stroke="#f1efe2" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>
+    const palettes=[['#607d56','#354d36','#a7b17c','#d2b563'],['#9b7954','#533e30','#c3a16d','#dfbc74'],['#566c72','#30434c','#92a5a0','#d3c591']];
+    const [base,dark,light,iris]=palettes[idx%3];
+    s += `<g class="snake-natural" id="snake-${a}" data-jump="${a}">
+      <path class="serpent-shadow" id="snake-shadow-${a}"/>
+      <path class="serpent-outline" id="snake-body-${a}" fill="${base}"/>
+      <path class="serpent-markings" id="snake-bands-${a}" fill="${dark}"/>
+      <path id="snake-scales-${a}" fill="none" stroke="${light}" stroke-width=".65" opacity=".52"/>
+      <path class="serpent-spine" id="snake-spine-${a}"/>
+      <g id="snake-head-${a}">
+        <path class="serpent-head" d="M 9,-5 C 4,-6 -2,-9 -7,-8 Q -12,-7 -14,-3 L -15,0 -14,3 Q -12,7 -7,8 C -2,9 4,6 9,5 Z" fill="${base}"/>
+        <path d="M -13,-2 Q -8,-4 -4,-3 M -13,2 Q -8,4 -4,3" fill="none" stroke="${dark}" stroke-width=".75" opacity=".7"/>
+        <path d="M -5,-6 Q 0,-3 5,-5 M -5,6 Q 0,3 5,5 M -12,0 L 3,0" fill="none" stroke="${light}" stroke-width=".65" opacity=".65"/>
+        <ellipse cx="-5.5" cy="-6.1" rx="2.25" ry="1.8" fill="${iris}" stroke="${dark}" stroke-width=".55"/>
+        <ellipse cx="-5.5" cy="6.1" rx="2.25" ry="1.8" fill="${iris}" stroke="${dark}" stroke-width=".55"/>
+        <path d="M -5.8,-7.3 L -5.2,-4.9 M -5.8,4.9 L -5.2,7.3" stroke="#151b17" stroke-width="1.15" stroke-linecap="round"/>
+        <circle cx="-11" cy="-2.7" r=".65" fill="${dark}"/><circle cx="-11" cy="2.7" r=".65" fill="${dark}"/>
       </g>
-      <path id="jump-${a}" d="${d}" fill="none" stroke="transparent" stroke-width="18"/>
+      <path id="jump-${a}" fill="none" stroke="none"/>
     </g>`;
   });
   svg.innerHTML=s;
 }
 drawBoard();
+const snakeGeometry=Object.entries(snakes).map(([a,b],idx)=>{
+ a=Number(a);const [x,y]=position(a),[u,v]=position(b),dx=u-x,dy=v-y,len=Math.hypot(dx,dy);
+ return {a,x,y,dx,dy,len,nx:-dy/len,ny:dx/len,idx};
+});
+const nfmt=n=>n.toFixed(2);
+const xy=p=>nfmt(p[0])+' '+nfmt(p[1]);
+const polygon=pts=>'M '+pts.map(xy).join(' L ')+' Z ';
+function shapeSnake(o,time=0,active=false){
+ const N=88,centers=[],left=[],right=[],normals=[],widths=[];
+ const amplitude=Math.min(34,o.len*.16),frequency=o.len>260?2.45:1.65;
+ const waveAt=t=>Math.sin(Math.PI*t)*amplitude*(.78*Math.sin(t*Math.PI*2*frequency+o.idx*.8)+.22*Math.sin(t*Math.PI*2*frequency-time*(active?6:1.8)+o.idx*.8))+(active?7:2.7)*Math.sin(Math.PI*t)*Math.sin(t*13-time*(active?9:2));
+ for(let i=0;i<=N;i++){const t=i/N,w=waveAt(t);centers.push([o.x+o.dx*t+o.nx*w,o.y+o.dy*t+o.ny*w])}
+ for(let i=0;i<=N;i++){const t=i/N,p=centers[i],prev=centers[Math.max(0,i-1)],next=centers[Math.min(N,i+1)],dx=next[0]-prev[0],dy=next[1]-prev[1],l=Math.hypot(dx,dy)||1,n=[-dy/l,dx/l],w=(5.4+4.0*Math.sin(Math.PI*Math.min(1,t*1.35)))*Math.pow(1-t,.56)+.25;normals.push(n);widths.push(w);left.push([p[0]+n[0]*w,p[1]+n[1]*w]);right.push([p[0]-n[0]*w,p[1]-n[1]*w])}
+ const contour=polygon(left.concat(right.slice().reverse()));
+ const side=(i,f)=>[centers[i][0]+normals[i][0]*widths[i]*f,centers[i][1]+normals[i][1]*widths[i]*f];
+ let bands='',scales='';
+ for(let i=4;i<N-5;i+=7){bands+=polygon([side(i,-.93),side(i+2,-.4),side(i+1,0),side(i+2,.4),side(i,.93),side(i+4,.91),side(i+5,0),side(i+4,-.91)])}
+ for(let i=3;i<N-4;i+=3){for(const f of [-.65,0,.65]){const p=side(i,f-.26),q=side(i+2,f),z=side(i,f+.26);scales+='M '+xy(p)+' L '+xy(q)+' L '+xy(z)+' '}}
+ $('snake-body-'+o.a).setAttribute('d',contour);
+ $('snake-shadow-'+o.a).setAttribute('d',contour);
+ $('snake-bands-'+o.a).setAttribute('d',bands);
+ $('snake-scales-'+o.a).setAttribute('d',scales);
+ $('snake-spine-'+o.a).setAttribute('d','M '+centers.map(xy).join(' L '));
+ $('jump-'+o.a).setAttribute('d','M '+centers.map(xy).join(' L '));
+ const angle=Math.atan2(centers[1][1]-o.y,centers[1][0]-o.x)*180/Math.PI;
+ $('snake-head-'+o.a).setAttribute('transform','translate('+o.x+' '+o.y+') rotate('+angle+')');
+}
+const snakeReduced=matchMedia('(prefers-reduced-motion: reduce)');
+let lastSnakeFrame=0;
+snakeGeometry.forEach(o=>shapeSnake(o));
+function snakeFrame(ms){
+ if(!document.hidden&&!$('game').classList.contains('hidden')&&!snakeReduced.matches&&ms-lastSnakeFrame>=40){
+  lastSnakeFrame=ms;
+  for(const o of snakeGeometry)shapeSnake(o,ms/1000,$('snake-'+o.a).classList.contains('active'));
+ }
+ requestAnimationFrame(snakeFrame);
+}
+requestAnimationFrame(snakeFrame);
 
 function ensurePieces(){state.players.forEach((player,index)=>{if(!pieces.has(index)){const el=document.createElement('div');el.className='piece';el.style.borderColor=colors[index];$('board').append(el);pieces.set(index,el)}const el=pieces.get(index);el.textContent=avatarIcons[playerAvatar(player,index)];el.title=player.name;el.setAttribute('aria-label',playerLabel(player,index))})}
 function slotOffset(slot,total){const set=slotOffsets[Math.min(total,4)]||slotOffsets[4];return set[Math.min(slot,set.length-1)]||[0,0]}
@@ -345,7 +396,7 @@ function render(){if(!state)return;$('setup').classList.add('hidden');$('game').
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function activateJump(type,start){const id=`${type}-${start}`,el=$(id);if(!el)return;el.classList.remove('active');void el.offsetWidth;el.classList.add('active');setTimeout(()=>el.classList.remove('active'),980)}
 
-async function animate(eventObj,g){const seq=++visualRoll,alive=()=>g===generation&&seq===visualRoll;cancelDice();stopDiceSound();animating=true;layoutPieces(eventObj);render();playSound('roll');try{await animateDice(eventObj.die,g,seq);if(!alive())return;const piece=pieces.get(eventObj.player);const place=(x,y)=>{piece.style.display='grid';piece.style.left=x/6+'%';piece.style.top=y/6+'%'};if(eventObj.from===0){$('parking').querySelector(`[data-seat="${eventObj.player}"]`)?.remove()}if(!matchMedia('(prefers-reduced-motion: reduce)').matches){for(let n=eventObj.from+1;n<=eventObj.landed;n++){if(!alive())return;const [x,y]=position(n);place(x,y);await sleep(155)}}else{const [x,y]=position(eventObj.landed);place(x,y)}if(!alive())return;if(eventObj.to!==eventObj.landed){const upward=eventObj.to>eventObj.landed;activateJump(upward?'ladder':'snake',eventObj.landed);playSound(upward?'ladder':'snake');const path=$(`jump-${eventObj.landed}`);if(path&&!matchMedia('(prefers-reduced-motion: reduce)').matches){await sleep(120);const len=path.getTotalLength();for(let i=0;i<=26;i++){if(!alive())return;const pt=path.getPointAtLength(len*i/26);place(pt.x,pt.y);await sleep(24)}}else{const [x,y]=position(eventObj.to);place(x,y)}await sleep(100)}}finally{if(alive()){animating=false;render()}}}
+async function animate(eventObj,g){const seq=++visualRoll,alive=()=>g===generation&&seq===visualRoll;cancelDice();stopDiceSound();animating=true;layoutPieces(eventObj);render();playSound('roll');try{await animateDice(eventObj.die,g,seq);if(!alive())return;const piece=pieces.get(eventObj.player);const place=(x,y)=>{piece.style.display='grid';piece.style.left=x/6+'%';piece.style.top=y/6+'%'};if(eventObj.from===0){$('parking').querySelector(`[data-seat="${eventObj.player}"]`)?.remove()}if(!matchMedia('(prefers-reduced-motion: reduce)').matches){for(let n=eventObj.from+1;n<=eventObj.landed;n++){if(!alive())return;const [x,y]=position(n);place(x,y);await sleep(155)}}else{const [x,y]=position(eventObj.landed);place(x,y)}if(!alive())return;if(eventObj.to!==eventObj.landed){const upward=eventObj.to>eventObj.landed;activateJump(upward?'ladder':'snake',eventObj.landed);playSound(upward?'ladder':'snake');const path=$(`jump-${eventObj.landed}`);if(path&&!matchMedia('(prefers-reduced-motion: reduce)').matches){await sleep(120);piece.style.transition='none';for(let i=0;i<=32;i++){if(!alive())return;const pt=path.getPointAtLength(path.getTotalLength()*i/32);place(pt.x,pt.y);await sleep(24)}piece.style.removeProperty('transition')}else{const [x,y]=position(eventObj.to);place(x,y)}await sleep(100)}}finally{if(alive()){const p=pieces.get(eventObj.player);if(p)p.style.removeProperty('transition');animating=false;render()}}}
 
 function receive(s,animateNew=true){if(state&&s.version<=state.version)return;const ev=s.event,oldTurn=state?state.turn:null,oldPhase=state?state.phase:null,shouldAnimate=animateNew&&ev&&ev.id!==lastEvent&&state&&s.phase==='answer';state=s;if(ev)lastEvent=ev.id;ensurePieces();if(shouldAnimate)animate(ev,generation);else render();if(oldTurn!==null&&state.phase==='roll'&&oldTurn!==state.turn&&oldPhase!=='lobby')playSound('turn');if(state.phase==='won'&&oldPhase!=='won')playSound('win')}
 
