@@ -109,7 +109,7 @@ label{font-weight:800}
 <body>
 <main>
   <header>
-    <div class="eyebrow">Classroom games · Prototype 06</div>
+    <div class="eyebrow">Classroom games · Prototype 06.1</div>
     <h1>🐍 Snakes &amp; Ladders</h1>
     <div class="muted">Roll the dice. Speak English. Reach square 36.</div>
   </header>
@@ -214,10 +214,48 @@ $('create').disabled=$('join').disabled=!configured;
 $('code').addEventListener('input',()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,8)});
 
 function updateSoundButton(){$('sound').textContent=soundEnabled?'🔊 Sound on':'🔇 Sound off';$('sound').classList.toggle('sound-off',!soundEnabled)}
-$('sound').onclick=()=>{soundEnabled=!soundEnabled;try{localStorage.setItem('sl-sound',soundEnabled?'on':'off')}catch(e){}updateSoundButton()};updateSoundButton();
+$('sound').onclick=()=>{soundEnabled=!soundEnabled;if(soundEnabled)unlockAudio();else stopDiceSound();try{localStorage.setItem('sl-sound',soundEnabled?'on':'off')}catch(e){}updateSoundButton()};updateSoundButton();
 function getAudio(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx}
+// Unlock audio in each browser using an ordinary user interaction.
+function unlockAudio(){if(!soundEnabled)return;try{const ctx=getAudio();if(ctx.state==='suspended')ctx.resume().catch(()=>{})}catch(e){}}
+document.addEventListener('pointerdown',unlockAudio,{passive:true});
+document.addEventListener('keydown',unlockAudio);
+let diceSources=new Set(),impactBuffers=[];
+function stopDiceSound(){for(const src of diceSources){try{src.stop()}catch(e){}}diceSources.clear()}
+function makeDiceImpact(ctx,variant){
+ const sr=ctx.sampleRate,buffer=ctx.createBuffer(1,Math.ceil(sr*.115),sr),data=buffer.getChannelData(0);
+ let smooth=0,previous=0;
+ const shift=1+variant*.045;
+ for(let i=0;i<data.length;i++){
+  const t=i/sr,noise=Math.random()*2-1;
+  smooth+=.16*(noise-smooth);
+  const click=(noise-smooth)*Math.exp(-t*460)*.46;
+  const knock=(Math.sin(2*Math.PI*380*shift*t)*.38+Math.sin(2*Math.PI*710*shift*t)*.17+Math.sin(2*Math.PI*1140*shift*t)*.07)*Math.exp(-t*69);
+  const edge=(noise-previous)*Math.exp(-t*1100)*.10;previous=noise;
+  data[i]=(click+knock+edge)*Math.min(1,i/5)*Math.min(1,(data.length-i)/120);
+ }
+ return buffer;
+}
+function playDiceSound(short=false){
+ if(!soundEnabled)return;
+ try{
+  const ctx=getAudio();if(ctx.state!=='running')return;
+  stopDiceSound();
+  if(!impactBuffers.length)impactBuffers=Array.from({length:5},(_,i)=>makeDiceImpact(ctx,i-2));
+  const start=ctx.currentTime+.015;
+  // Impacts follow the bounce points of the unchanged 1.45-second animation.
+  const strikes=short?[[0,.40,1.05]]:[[0,.16,1.17],[.13,.22,1.12],[.32,.19,1.06],[.535,.72,.91],[.59,.23,1.18],[.79,.16,1.12],[1.095,.58,.97],[1.15,.22,1.12],[1.30,.16,1.18],[1.435,.36,1.02]];
+  for(let i=0;i<strikes.length;i++){
+   const [offset,volume,rate]=strikes[i],src=ctx.createBufferSource(),gain=ctx.createGain();
+   src.buffer=impactBuffers[i%impactBuffers.length];src.playbackRate.value=rate;gain.gain.value=volume*.43;
+   src.connect(gain);gain.connect(ctx.destination);diceSources.add(src);
+   src.onended=()=>{diceSources.delete(src);src.disconnect();gain.disconnect()};
+   src.start(start+offset);
+  }
+ }catch(e){}
+}
 function tone(freq,duration,type,volume,offset){if(!soundEnabled)return;try{const ctx=getAudio(),now=ctx.currentTime+(offset||0),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=type||'sine';osc.frequency.setValueAtTime(freq,now);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume||.05,now+.01);gain.gain.exponentialRampToValueAtTime(.0001,now+(duration||.18));osc.connect(gain);gain.connect(ctx.destination);if(ctx.state==='suspended')ctx.resume();osc.start(now);osc.stop(now+(duration||.18)+.02)}catch(e){}}
-function playSound(kind){if(kind==='roll'){tone(320,.08,'square',.06,0);tone(280,.08,'square',.05,.08);tone(420,.14,'triangle',.06,.17)}else if(kind==='ladder'){tone(540,.1,'triangle',.07,0);tone(680,.12,'triangle',.07,.1);tone(860,.16,'triangle',.07,.22)}else if(kind==='snake'){tone(350,.14,'sawtooth',.05,0);tone(280,.16,'sawtooth',.05,.11);tone(220,.18,'sawtooth',.05,.22)}else if(kind==='turn'){tone(470,.08,'sine',.04,0);tone(620,.11,'sine',.04,.08)}else if(kind==='win'){tone(520,.09,'triangle',.07,0);tone(660,.11,'triangle',.07,.12);tone(840,.15,'triangle',.07,.26);tone(1040,.18,'triangle',.06,.42)}}
+function playSound(kind){if(kind==='roll'){playDiceSound(matchMedia('(prefers-reduced-motion: reduce)').matches||!$('dice').animate)}else if(kind==='ladder'){tone(540,.1,'triangle',.07,0);tone(680,.12,'triangle',.07,.1);tone(860,.16,'triangle',.07,.22)}else if(kind==='snake'){tone(350,.14,'sawtooth',.05,0);tone(280,.16,'sawtooth',.05,.11);tone(220,.18,'sawtooth',.05,.22)}else if(kind==='turn'){tone(470,.08,'sine',.04,0);tone(620,.11,'sine',.04,.08)}else if(kind==='win'){tone(520,.09,'triangle',.07,0);tone(660,.11,'triangle',.07,.12);tone(840,.15,'triangle',.07,.26);tone(1040,.18,'triangle',.06,.42)}}
 
 function chooseAvatar(i){selectedAvatar=i;[...$('avatars').children].forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)))}
 avatarIcons.forEach((emoji,i)=>{const b=document.createElement('button');b.type='button';b.className='avatar-option';b.textContent=emoji;b.title=avatarLabels[i];b.setAttribute('aria-label',avatarLabels[i]);b.onclick=()=>chooseAvatar(i);$('avatars').append(b)});chooseAvatar(0);
@@ -315,7 +353,7 @@ function render(){if(!state)return;$('setup').classList.add('hidden');$('game').
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function activateJump(type,start){const id=`${type}-${start}`,el=$(id);if(!el)return;el.classList.remove('active');void el.offsetWidth;el.classList.add('active');setTimeout(()=>el.classList.remove('active'),980)}
 
-async function animate(eventObj,g){const seq=++visualRoll,alive=()=>g===generation&&seq===visualRoll;cancelDice();animating=true;layoutPieces(eventObj);render();playSound('roll');try{await animateDice(eventObj.die,g,seq);if(!alive())return;const piece=pieces.get(eventObj.player);const place=(x,y)=>{piece.style.display='grid';piece.style.left=x/6+'%';piece.style.top=y/6+'%'};if(eventObj.from===0){$('parking').querySelector(`[data-seat="${eventObj.player}"]`)?.remove()}if(!matchMedia('(prefers-reduced-motion: reduce)').matches){for(let n=eventObj.from+1;n<=eventObj.landed;n++){if(!alive())return;const [x,y]=position(n);place(x,y);await sleep(155)}}else{const [x,y]=position(eventObj.landed);place(x,y)}if(!alive())return;if(eventObj.to!==eventObj.landed){const upward=eventObj.to>eventObj.landed;activateJump(upward?'ladder':'snake',eventObj.landed);playSound(upward?'ladder':'snake');const path=$(`jump-${eventObj.landed}`);if(path&&!matchMedia('(prefers-reduced-motion: reduce)').matches){await sleep(120);const len=path.getTotalLength();for(let i=0;i<=26;i++){if(!alive())return;const pt=path.getPointAtLength(len*i/26);place(pt.x,pt.y);await sleep(24)}}else{const [x,y]=position(eventObj.to);place(x,y)}await sleep(100)}}finally{if(alive()){animating=false;render()}}}
+async function animate(eventObj,g){const seq=++visualRoll,alive=()=>g===generation&&seq===visualRoll;cancelDice();stopDiceSound();animating=true;layoutPieces(eventObj);render();playSound('roll');try{await animateDice(eventObj.die,g,seq);if(!alive())return;const piece=pieces.get(eventObj.player);const place=(x,y)=>{piece.style.display='grid';piece.style.left=x/6+'%';piece.style.top=y/6+'%'};if(eventObj.from===0){$('parking').querySelector(`[data-seat="${eventObj.player}"]`)?.remove()}if(!matchMedia('(prefers-reduced-motion: reduce)').matches){for(let n=eventObj.from+1;n<=eventObj.landed;n++){if(!alive())return;const [x,y]=position(n);place(x,y);await sleep(155)}}else{const [x,y]=position(eventObj.landed);place(x,y)}if(!alive())return;if(eventObj.to!==eventObj.landed){const upward=eventObj.to>eventObj.landed;activateJump(upward?'ladder':'snake',eventObj.landed);playSound(upward?'ladder':'snake');const path=$(`jump-${eventObj.landed}`);if(path&&!matchMedia('(prefers-reduced-motion: reduce)').matches){await sleep(120);const len=path.getTotalLength();for(let i=0;i<=26;i++){if(!alive())return;const pt=path.getPointAtLength(len*i/26);place(pt.x,pt.y);await sleep(24)}}else{const [x,y]=position(eventObj.to);place(x,y)}await sleep(100)}}finally{if(alive()){animating=false;render()}}}
 
 function receive(s,animateNew=true){if(state&&s.version<=state.version)return;const ev=s.event,oldTurn=state?state.turn:null,oldPhase=state?state.phase:null,shouldAnimate=animateNew&&ev&&ev.id!==lastEvent&&state&&s.phase==='answer';state=s;if(ev)lastEvent=ev.id;ensurePieces();if(shouldAnimate)animate(ev,generation);else render();if(oldTurn!==null&&state.phase==='roll'&&oldTurn!==state.turn&&oldPhase!=='lobby')playSound('turn');if(state.phase==='won'&&oldPhase!=='won')playSound('win')}
 
@@ -325,7 +363,7 @@ function local(action){const s=structuredClone(state);if(action==='add'&&s.phase
 
 async function rpc(args){const headers={'Content-Type':'application/json',apikey:cfg.key};if(cfg.key.startsWith('eyJ'))headers.Authorization='Bearer '+cfg.key;const response=await fetch(cfg.url.replace(/\/$/,'')+'/rest/v1/rpc/sl_room',{method:'POST',headers,body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Connection failed');return data}
 function err(e){$('error').textContent=e.message||String(e)}
-function reset(){visualRoll++;cancelDice();copyAttempt++;$('copy-status').textContent='';$('invite-fallback').classList.add('hidden');generation++;clearTimeout(timer);state=null;mode='';session=null;busy=false;animating=false;lastEvent=-1;for(const p of pieces.values())p.remove();pieces.clear();$('game').classList.add('hidden');$('setup').classList.remove('hidden');$('error').textContent='';$('status').textContent='';sessionStorage.removeItem('sl-session');setDice(1)}
+function reset(){visualRoll++;cancelDice();stopDiceSound();copyAttempt++;$('copy-status').textContent='';$('invite-fallback').classList.add('hidden');generation++;clearTimeout(timer);state=null;mode='';session=null;busy=false;animating=false;lastEvent=-1;for(const p of pieces.values())p.remove();pieces.clear();$('game').classList.add('hidden');$('setup').classList.remove('hidden');$('error').textContent='';$('status').textContent='';sessionStorage.removeItem('sl-session');setDice(1)}
 async function poll(g){if(g!==generation||mode!=='online')return;try{const data=await rpc({p_action:'state',p_code:session.code,p_token:session.token});if(g!==generation)return;receive(data.state,true);$('status').textContent='Connected · automatic refresh'}catch(e){if(g===generation)$('status').textContent='Connection interrupted — retrying…'}if(g===generation)timer=setTimeout(()=>poll(g),1200)}
 async function online(action){if(busy)return;busy=true;const g=generation;$('error').textContent='';try{const token=crypto.randomUUID(), code=$('code').value.trim().toUpperCase();if(action==='join'&&!/^[A-F0-9]{8}$/.test(code))throw Error('Enter the 8-character room code.');const data=await rpc({p_action:action,p_code:code,p_token:token,p_name:'@'+selectedAvatar+'|'+name()});if(g!==generation)return;mode='online';session={code:data.code,token,seat:data.seat};sessionStorage.setItem('sl-session',JSON.stringify(session));receive(data.state,false);poll(g)}catch(e){if(g===generation)err(e)}finally{if(g===generation){busy=false;render()}}}
 async function action(a){if(busy||animating)return;if(mode==='demo'){local(a);return}busy=true;const g=generation;render();try{const data=await rpc({p_action:a,p_code:session.code,p_token:session.token,p_version:state.version});if(g===generation)receive(data.state)}catch(e){if(g===generation)err(e)}finally{if(g===generation){busy=false;render()}}}
