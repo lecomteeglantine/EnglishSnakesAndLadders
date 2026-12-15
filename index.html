@@ -127,12 +127,12 @@ label{font-weight:800}
 <body>
 <main>
   <header>
-    <div class="eyebrow">Classroom games · Prototype 06.4</div>
+    <div class="eyebrow">Classroom games · Prototype 07</div>
     <h1>🐍 Snakes &amp; Ladders</h1>
     <div class="muted">Roll the dice. Speak English. Reach square 36.</div>
   </header>
 
-  <section id="setup" class="panel">
+  <section id="setup" class="panel"><div id="custom-game" class="hidden" style="border:1px solid #d8ccb3;padding:10px 12px;border-radius:10px;margin-bottom:12px"><strong id="custom-title"></strong><div id="custom-meta" class="muted"></div></div><p><a href="teacher.html" style="color:#244d41;font-weight:700">Teacher Studio ↗</a></p>
     <h2>Choose how to play</h2>
     <p>Local demo: share one device. Online: each player uses their own device and joins the same room.</p>
     <label for="nick">Your nickname</label>
@@ -191,8 +191,8 @@ label{font-weight:800}
       <button id="roll" class="wide">Roll the dice</button>
 
       <div id="task" class="challenge hidden">
-        <div class="eyebrow">Speaking challenge</div>
-        <strong id="question"></strong>
+        <div class="eyebrow" id="challenge-category">Speaking challenge</div>
+        <strong id="question"></strong><details id="expected" class="hidden"><summary>Show expected answer</summary><p id="expected-text" style="white-space:pre-wrap"></p></details>
         <p id="move" class="muted"></p>
         <button id="next" class="wide">Answer given — next turn</button>
       </div>
@@ -223,6 +223,7 @@ const slotOffsets={1:[[0,0]],2:[[-20,0],[20,0]],3:[[-20,-18],[20,-18],[0,22]],4:
 let state=null,mode='',session=null,busy=false,timer=null,generation=0,animating=false,lastEvent=-1,pieces=new Map(),selectedAvatar=0,copyAttempt=0,visualRoll=0;
 const cfg=window.SL_CONFIG||{}, configured=!!(cfg.url&&cfg.key);
 const inviteCode=(new URL(location.href).searchParams.get('room')||'').trim().toUpperCase();
+const gameId=(new URL(location.href).searchParams.get('game')||'').trim();let selectedGame=null,gameReady=!gameId;
 let soundEnabled=true;try{soundEnabled=localStorage.getItem('sl-sound')!=='off'}catch(e){}
 let audioCtx=null, dieAnimation=null, shadowAnimation=null, lastDie=1;
 
@@ -420,7 +421,7 @@ function layoutPieces(override=null){ensurePieces();const grouped=new Map();stat
 
 function renderPlayers(){$('players').replaceChildren();state.players.forEach((player,index)=>{const row=document.createElement('div');row.className='player'+(index===state.turn&&state.phase!=='lobby'?' active':'');const icon=document.createElement('span');icon.className='player-avatar';icon.style.borderColor=colors[index];icon.textContent=avatarIcons[playerAvatar(player,index)];const meta=document.createElement('div');meta.className='player-meta';const n=document.createElement('div');n.className='player-name';n.textContent=player.name+(mode==='online'&&index===session.seat?' (you)':'');const p=document.createElement('div');p.className='player-pos';p.textContent='Position: '+(player.pos||'START');meta.append(n,p);row.append(icon,meta);$('players').append(row)})}
 function updateTurnBanner(){const b=$('turn-banner');b.className='turn-banner';if(state.phase==='lobby'){b.textContent='Waiting for players';return}if(state.phase==='won'){b.classList.add('won');b.textContent='🏆 '+playerLabel(state.players[state.turn],state.turn)+' wins!';return}if(myTurn()){b.classList.add('my-turn');b.textContent='✨ YOUR TURN!'}else b.textContent='Waiting for '+playerLabel(state.players[state.turn],state.turn)}
-function render(){if(!state)return;$('setup').classList.add('hidden');$('game').classList.remove('hidden');$('mode').textContent=mode==='demo'?'LOCAL DEMO · One device':'ONLINE ROOM · Shared game';$('room').textContent=mode==='demo'?'DEMO':session.code;$('room-tools').classList.toggle('hidden',mode!=='online');$('headline').textContent=state.phase==='lobby'?'Waiting for players':state.phase==='won'?playerLabel(state.players[state.turn],state.turn)+' wins!':playerLabel(state.players[state.turn],state.turn)+'\'s turn';updateTurnBanner();renderPlayers();if(!animating)layoutPieces();$('lobby').classList.toggle('hidden',state.phase!=='lobby');$('add').classList.toggle('hidden',mode!=='demo');$('add').disabled=state.players.length>=4;$('start').disabled=!host()||state.players.length<2||busy;$('roll').disabled=state.phase!=='roll'||!myTurn()||busy||animating;$('roll').classList.toggle('hidden',state.phase==='lobby'||state.phase==='won'||state.phase==='answer');$('task').classList.toggle('hidden',state.phase!=='answer');$('next').disabled=state.phase!=='answer'||!myTurn()||busy||animating;$('winner').classList.toggle('hidden',state.phase!=='won');$('winner').textContent=state.phase==='won'?'🏆 Winner: '+playerLabel(state.players[state.turn],state.turn):'';$('question').textContent=questions[(state.event&&state.event.question||0)%questions.length];$('move').textContent=state.event?'Rolled '+state.event.die+' · '+state.event.from+' → '+state.event.landed+(state.event.to!==state.event.landed?' → '+state.event.to:''):'';if(!animating)setDice(state.event&&state.event.die||1)}
+let displayedEvent=null;function render(){if(!state)return;$('setup').classList.add('hidden');$('game').classList.remove('hidden');$('mode').textContent=(mode==='demo'?'LOCAL DEMO · One device':'ONLINE ROOM · Shared game')+(state.game?' · '+state.game.title:'');$('room').textContent=mode==='demo'?'DEMO':session.code;$('room-tools').classList.toggle('hidden',mode!=='online');$('headline').textContent=state.phase==='lobby'?'Waiting for players':state.phase==='won'?playerLabel(state.players[state.turn],state.turn)+' wins!':playerLabel(state.players[state.turn],state.turn)+'\'s turn';updateTurnBanner();renderPlayers();if(!animating)layoutPieces();$('lobby').classList.toggle('hidden',state.phase!=='lobby');$('add').classList.toggle('hidden',mode!=='demo');$('add').disabled=state.players.length>=4;$('start').disabled=!host()||state.players.length<2||busy;$('roll').disabled=state.phase!=='roll'||!myTurn()||busy||animating;$('roll').classList.toggle('hidden',state.phase==='lobby'||state.phase==='won'||state.phase==='answer');$('task').classList.toggle('hidden',state.phase!=='answer');$('next').disabled=state.phase!=='answer'||!myTurn()||busy||animating;$('winner').classList.toggle('hidden',state.phase!=='won');$('winner').textContent=state.phase==='won'?'🏆 Winner: '+playerLabel(state.players[state.turn],state.turn):'';const qIndex=state.event?.question||0,q=state.game?.questions?.[qIndex];$('question').textContent=q?.question||questions[qIndex%questions.length];$('challenge-category').textContent=q?.category||'Speaking challenge';$('expected').classList.toggle('hidden',!q?.answer);$('expected-text').textContent=q?.answer||'';if(displayedEvent!==state.event?.id){$('expected').open=false;displayedEvent=state.event?.id;}$('move').textContent=state.event?'Rolled '+state.event.die+' · '+state.event.from+' → '+state.event.landed+(state.event.to!==state.event.landed?' → '+state.event.to:''):'';if(!animating)setDice(state.event&&state.event.die||1)}
 
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
 function activateJump(type,start){const id=`${type}-${start}`,el=$(id);if(!el)return;el.classList.remove('active');void el.offsetWidth;el.classList.add('active');setTimeout(()=>el.classList.remove('active'),980)}
@@ -429,24 +430,38 @@ async function animate(eventObj,g){const seq=++visualRoll,alive=()=>g===generati
 
 function receive(s,animateNew=true){if(state&&s.version<=state.version)return;const ev=s.event,oldTurn=state?state.turn:null,oldPhase=state?state.phase:null,shouldAnimate=animateNew&&ev&&ev.id!==lastEvent&&state&&s.phase==='answer';state=s;if(ev)lastEvent=ev.id;ensurePieces();if(shouldAnimate)animate(ev,generation);else render();if(oldTurn!==null&&state.phase==='roll'&&oldTurn!==state.turn&&oldPhase!=='lobby')playSound('turn');if(state.phase==='won'&&oldPhase!=='won')playSound('win')}
 
-function newState(playerName){return {phase:'lobby',turn:0,version:0,players:[{name:playerName,pos:0,avatar:selectedAvatar}],event:null}}
+function newState(playerName){return {phase:'lobby',turn:0,version:0,players:[{name:playerName,pos:0,avatar:selectedAvatar}],event:null,...(selectedGame?{game:structuredClone(selectedGame)}:{}),used:[]}}
+function pickLocalQuestion(s){const count=s.game?.questions?.length||questions.length;let used=s.used||[];if(used.length>=count)used=[];const remaining=Array.from({length:count},(_,i)=>i).filter(i=>!used.includes(i));const q=remaining[Math.floor(Math.random()*remaining.length)];s.used=[...used,q];return q}
 function nextFreeAvatar(players){for(let i=0;i<avatarIcons.length;i++){if(!players.some((p,idx)=>playerAvatar(p,idx)===i))return i}return 0}
-function local(action){const s=structuredClone(state);if(action==='add'&&s.phase==='lobby'&&s.players.length<4)s.players.push({name:'Player '+(s.players.length+1),pos:0,avatar:nextFreeAvatar(s.players)});else if(action==='start'&&s.phase==='lobby'&&s.players.length>=2)s.phase='roll';else if(action==='roll'&&s.phase==='roll'){const player=s.players[s.turn], die=1+Math.floor(Math.random()*6), landed=Math.min(36,player.pos+die), to=jumps[landed]||landed;s.event={id:s.version+1,player:s.turn,die,from:player.pos,landed,to,question:Math.floor(Math.random()*questions.length)};player.pos=to;s.phase='answer'}else if(action==='next'&&s.phase==='answer'){if(s.players[s.turn].pos===36)s.phase='won';else{s.turn=(s.turn+1)%s.players.length;s.phase='roll'}}else return;s.version++;receive(s)}
+function local(action){const s=structuredClone(state);if(action==='add'&&s.phase==='lobby'&&s.players.length<4)s.players.push({name:'Player '+(s.players.length+1),pos:0,avatar:nextFreeAvatar(s.players)});else if(action==='start'&&s.phase==='lobby'&&s.players.length>=2)s.phase='roll';else if(action==='roll'&&s.phase==='roll'){const player=s.players[s.turn], die=1+Math.floor(Math.random()*6), landed=Math.min(36,player.pos+die), to=jumps[landed]||landed;s.event={id:s.version+1,player:s.turn,die,from:player.pos,landed,to,question:pickLocalQuestion(s)};player.pos=to;s.phase='answer'}else if(action==='next'&&s.phase==='answer'){if(s.players[s.turn].pos===36)s.phase='won';else{s.turn=(s.turn+1)%s.players.length;s.phase='roll'}}else return;s.version++;receive(s)}
 
 async function rpc(args){const headers={'Content-Type':'application/json',apikey:cfg.key};if(cfg.key.startsWith('eyJ'))headers.Authorization='Bearer '+cfg.key;const response=await fetch(cfg.url.replace(/\/$/,'')+'/rest/v1/rpc/sl_room',{method:'POST',headers,body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});const data=await response.json();if(!response.ok)throw Error(data.message||'Connection failed');return data}
 function err(e){$('error').textContent=e.message||String(e)}
-function reset(){visualRoll++;cancelDice();stopDiceSound();copyAttempt++;$('copy-status').textContent='';$('invite-fallback').classList.add('hidden');generation++;clearTimeout(timer);state=null;mode='';session=null;busy=false;animating=false;lastEvent=-1;for(const p of pieces.values())p.remove();pieces.clear();$('game').classList.add('hidden');$('setup').classList.remove('hidden');$('error').textContent='';$('status').textContent='';sessionStorage.removeItem('sl-session');setDice(1)}
+function reset(){displayedEvent=null;visualRoll++;cancelDice();stopDiceSound();copyAttempt++;$('copy-status').textContent='';$('invite-fallback').classList.add('hidden');generation++;clearTimeout(timer);state=null;mode='';session=null;busy=false;animating=false;lastEvent=-1;for(const p of pieces.values())p.remove();pieces.clear();$('game').classList.add('hidden');$('setup').classList.remove('hidden');$('error').textContent='';$('status').textContent='';sessionStorage.removeItem('sl-session');setDice(1)}
 async function poll(g){if(g!==generation||mode!=='online')return;try{const data=await rpc({p_action:'state',p_code:session.code,p_token:session.token});if(g!==generation)return;receive(data.state,true);$('status').textContent='Connected · automatic refresh'}catch(e){if(g===generation)$('status').textContent='Connection interrupted — retrying…'}if(g===generation)timer=setTimeout(()=>poll(g),1200)}
-async function online(action){if(busy)return;busy=true;const g=generation;$('error').textContent='';try{const token=crypto.randomUUID(), code=$('code').value.trim().toUpperCase();if(action==='join'&&!/^[A-F0-9]{8}$/.test(code))throw Error('Enter the 8-character room code.');const data=await rpc({p_action:action,p_code:code,p_token:token,p_name:'@'+selectedAvatar+'|'+name()});if(g!==generation)return;mode='online';session={code:data.code,token,seat:data.seat};sessionStorage.setItem('sl-session',JSON.stringify(session));receive(data.state,false);poll(g)}catch(e){if(g===generation)err(e)}finally{if(g===generation){busy=false;render()}}}
+async function online(action){if(busy)return;if(action==='create'&&!gameReady){err(Error('Game is not available.'));return;}busy=true;const g=generation;$('error').textContent='';try{const token=crypto.randomUUID(), code=$('code').value.trim().toUpperCase();if(action==='join'&&!/^[A-F0-9]{8}$/.test(code))throw Error('Enter the 8-character room code.');const data=await rpc({p_action:action,p_code:action==='create'?(gameId||''):code,p_token:token,p_name:'@'+selectedAvatar+'|'+name()});if(g!==generation)return;mode='online';session={code:data.code,token,seat:data.seat};sessionStorage.setItem('sl-session',JSON.stringify(session));receive(data.state,false);poll(g)}catch(e){if(g===generation)err(e)}finally{if(g===generation){busy=false;render()}}}
 async function action(a){if(busy||animating)return;if(mode==='demo'){local(a);return}busy=true;const g=generation;render();try{const data=await rpc({p_action:a,p_code:session.code,p_token:session.token,p_version:state.version});if(g===generation)receive(data.state)}catch(e){if(g===generation)err(e)}finally{if(g===generation){busy=false;render()}}}
 
-$('demo').onclick=()=>{reset();mode='demo';receive(newState(name()),false);local('add')};
+$('demo').onclick=()=>{if(!gameReady)return;reset();mode='demo';receive(newState(name()),false);local('add')};
 $('create').onclick=()=>online('create');
 $('join').onclick=()=>online('join');
 ['add','start','roll','next'].forEach(id=>$(id).onclick=()=>action(id));
 $('leave').onclick=reset;
 
-(async()=>{if(!configured)return;try{const saved=JSON.parse(sessionStorage.getItem('sl-session'));if(!saved)return;if(/^[A-F0-9]{8}$/.test(inviteCode)&&saved.code!==inviteCode)return;const g=generation;const data=await rpc({p_action:'state',p_code:saved.code,p_token:saved.token});if(g!==generation)return;mode='online';session=saved;receive(data.state,false);poll(g)}catch(e){sessionStorage.removeItem('sl-session');err(e)}})();
+async function loadCustomGame(){
+ if(!gameId)return;
+ $('demo').disabled=$('create').disabled=true;
+ $('custom-game').classList.remove('hidden');$('custom-title').textContent='Loading game…';
+ try{
+ if(!configured||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(gameId)))throw Error('Invalid game link');
+ const headers={apikey:cfg.key,'Content-Type':'application/json'};if(cfg.key.startsWith('eyJ'))headers.Authorization='Bearer '+cfg.key;
+ const response=await fetch(cfg.url.replace(/\/$/,'')+'/rest/v1/rpc/sl_public_game',{method:'POST',headers,body:JSON.stringify({p_id:gameId}),signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('Could not load this game.');const data=await response.json();if(!data?.questions?.length)throw Error('Game is not published or does not exist.');
+ selectedGame=data;gameReady=true;$('custom-title').textContent=data.title;$('custom-meta').textContent=data.level+' · '+data.questions.length+' questions';$('demo').disabled=$('create').disabled=false;
+ }catch(e){$('custom-title').textContent='Game unavailable';$('custom-meta').textContent=e.message+' You can still join an existing room using its code.';}
+}
+loadCustomGame();
+(async()=>{if(!configured)return;try{const saved=JSON.parse(sessionStorage.getItem('sl-session'));if(!saved)return;if(/^[A-F0-9]{8}$/.test(inviteCode)&&saved.code!==inviteCode)return;if(gameId&&!inviteCode)return;const g=generation;const data=await rpc({p_action:'state',p_code:saved.code,p_token:saved.token});if(g!==generation)return;mode='online';session=saved;receive(data.state,false);poll(g)}catch(e){sessionStorage.removeItem('sl-session');err(e)}})();
 </script>
 </body>
 </html>
