@@ -75,6 +75,7 @@ label{font-weight:800}
 .ladder-group.active .ladder-spark{opacity:1;animation:ladderRise .9s ease-in-out 1}
 .piece{position:absolute;width:7.2%;height:7.2%;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;border:2px solid #fff;background:rgba(255,252,244,.95);box-shadow:0 5px 10px rgba(0,0,0,.23),inset 0 0 0 1px rgba(0,0,0,.06);font-size:clamp(12px,1.8vw,22px);line-height:1;z-index:4;transition:left .16s ease,top .16s ease}
 .board-note{font-size:11px;margin:8px 0 0;color:#726f67}
+.board-credit{margin:8px 0 0;padding:7px 8px;border-top:1px solid #d9e5dc;text-align:center;color:#264f42;font-size:clamp(11px,1.3vw,13px);line-height:1.35;font-weight:650;overflow-wrap:anywhere}
 .turn-banner{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 14px;border-radius:16px;background:#edf3ef;border:1px solid #d7e3da;font-size:18px;font-weight:900;letter-spacing:.03em;margin-bottom:10px}
 .turn-banner.my-turn{background:linear-gradient(135deg,#264f42,#3a6e5d);color:#fff;box-shadow:0 10px 18px rgba(38,79,66,.24)}
 .turn-banner.won{background:linear-gradient(135deg,#ba8d35,#ecd087);color:#23312d}
@@ -170,6 +171,7 @@ label{font-weight:800}
         </div>
         <div class="board" id="board"><svg class="overlay" id="lines" viewBox="0 0 600 600" aria-hidden="true"></svg></div>
       </div>
+      <p class="board-credit">Original teaching resources created by Eglantine Lecomte, with the help of AI</p>
       <p class="board-note" id="board-note">Ladders lift you up; snakes bring you down. Reach the final square and answer to win.</p>
     </div>
 
